@@ -1,4 +1,5 @@
-import { forwardRef } from 'react'
+import { forwardRef, useEffect, useMemo, useState } from 'react'
+import { CARD_FONTS, wrapTextToLines } from '../utils/textLayout'
 
 /**
  * WSJ 经典风格新闻卡片
@@ -16,6 +17,41 @@ import { forwardRef } from 'react'
  */
 const NewsCard = forwardRef(
   ({ headline, subtitle, summary, author, date, category, tags = [], image, source = 'WSJ' }, ref) => {
+    // Web 字体加载完成后重新按真实字体宽度折行，避免测量偏差
+    const [fontsVersion, setFontsVersion] = useState(0)
+    useEffect(() => {
+      let cancelled = false
+      document.fonts?.ready.then(() => {
+        if (!cancelled) setFontsVersion((v) => v + 1)
+      })
+      return () => {
+        cancelled = true
+      }
+    }, [])
+
+    // 左侧文字区宽度 = 卡片宽度 - 左右内边距(56×2) - 右侧图片宽度(若有) - 安全余量
+    const textWidth = 1200 - 112 - (image ? 420 : 0) - 8
+    const lines = useMemo(
+      () => ({
+        headline: wrapTextToLines(headline, {
+          font: CARD_FONTS.headline,
+          maxWidth: textWidth,
+          maxLines: 3,
+        }),
+        subtitle: wrapTextToLines(subtitle, {
+          font: CARD_FONTS.subtitle,
+          maxWidth: textWidth,
+          maxLines: 2,
+        }),
+        summary: wrapTextToLines(summary, {
+          font: CARD_FONTS.summary,
+          maxWidth: textWidth,
+          maxLines: 4,
+        }),
+      }),
+      [headline, subtitle, summary, textWidth, fontsVersion]
+    )
+
     return (
       <div
         ref={ref}
@@ -49,31 +85,35 @@ const NewsCard = forwardRef(
               </span>
             )}
 
-            {/* 大标题：显式行高 + 固定最大高度，避免 html2canvas 对 line-clamp 计算失误 */}
-            <h1
-              className="font-serif text-[32px] font-bold leading-[38px] text-wsj-black mb-3 overflow-hidden"
-              style={{ maxHeight: 38 * 3 }}
-            >
-              {headline}
+            {/* 大标题：由 JS 按宽度折行并限制行数，容器不使用 overflow:hidden，
+                避免 html2canvas 的中文 baseline 偏差导致字形下半部被裁切 */}
+            <h1 className="font-serif text-[32px] font-bold text-wsj-black mb-3">
+              {lines.headline.map((line, i) => (
+                <span key={i} className="block leading-[38px]">
+                  {line}
+                </span>
+              ))}
             </h1>
 
             {/* 副标题 */}
-            {subtitle && (
-              <p
-                className="font-serif text-[17px] font-light leading-[26px] text-wsj-dark mb-4 italic overflow-hidden"
-                style={{ maxHeight: 26 * 2 }}
-              >
-                {subtitle}
+            {lines.subtitle.length > 0 && (
+              <p className="font-serif text-[17px] font-light text-wsj-dark mb-4 italic">
+                {lines.subtitle.map((line, i) => (
+                  <span key={i} className="block leading-[26px]">
+                    {line}
+                  </span>
+                ))}
               </p>
             )}
 
             {/* 摘要 */}
-            {summary && (
-              <p
-                className="font-body text-[15px] leading-[26px] text-wsj-gray overflow-hidden"
-                style={{ maxHeight: 26 * 4 }}
-              >
-                {summary}
+            {lines.summary.length > 0 && (
+              <p className="font-body text-[15px] text-wsj-gray">
+                {lines.summary.map((line, i) => (
+                  <span key={i} className="block leading-[26px]">
+                    {line}
+                  </span>
+                ))}
               </p>
             )}
 
